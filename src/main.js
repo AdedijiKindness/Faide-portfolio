@@ -2,6 +2,7 @@ import './style.css'
 import heroImg from '../hero-img.jpg'
 import AOS from 'aos'
 import 'aos/dist/aos.css'
+import { renderPortfolioCatalog } from './portfolioVideos.js'
 
 document.querySelector('#app').innerHTML = `
   <main class="portfolio-shell">
@@ -129,6 +130,8 @@ document.querySelector('#app').innerHTML = `
           </div>
         </article>
       </div>
+
+      ${renderPortfolioCatalog()}
 
       <a class="other-works-button" href="https://drive.google.com/drive/folders/1iRjAt97789NHUbZcslTgnxcH8fEvZXfn" target="_blank" rel="noreferrer">
         <span>View my other works</span>
