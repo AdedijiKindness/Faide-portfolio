@@ -101,27 +101,49 @@ export const youtubeVideoId = (url) => {
 
 const isShortFormUrl = (url) => /\/shorts\//i.test(url)
 
-const renderVideoCard = (video) => {
+const youtubeThumbnailMarkup = (id, { short = false, priority = false } = {}) => {
+  const base = `https://i.ytimg.com/vi/${escapeHtml(id)}`
+  // Skip mqdefault — browser was picking 320w for narrow Shorts slots and upscaling looked muddy.
+  const srcset = [
+    `${base}/hqdefault.jpg 480w`,
+    `${base}/sddefault.jpg 640w`,
+    `${base}/maxresdefault.jpg 1280w`,
+  ].join(', ')
+  const sizes = '(max-width: 640px) 100vw, (max-width: 1000px) 50vw, 400px'
+
+  return `<img
+      class="portfolio-video-thumb-img"
+      src="${base}/maxresdefault.jpg"
+      srcset="${srcset}"
+      sizes="${sizes}"
+      alt=""
+      width="1280"
+      height="720"
+      loading="${priority ? 'eager' : 'lazy'}"
+      decoding="async"
+      data-yt-thumb="${escapeHtml(id)}"
+      ${priority ? 'fetchpriority="high"' : ''}
+    />`
+}
+
+const renderVideoCard = (video, index, categoryIndex) => {
   const id = youtubeVideoId(video.url)
-  const thumb = id ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : ''
   const short = isShortFormUrl(video.url)
   const safeTitle = escapeHtml(video.title)
   const safeUrl = escapeHtml(video.url)
+  const thumb = id ? youtubeThumbnailMarkup(id, { short, priority: index < 3 }) : ''
+  const extraMobile = categoryIndex >= 2 ? ' is-extra-mobile' : ''
 
   return `
     <a
-      class="portfolio-video-card${short ? ' is-short' : ''}"
+      class="portfolio-video-card${short ? ' is-short' : ''}${extraMobile}"
       href="${safeUrl}"
       target="_blank"
       rel="noreferrer noopener"
       aria-label="${safeTitle} — watch on YouTube"
     >
       <span class="portfolio-video-thumb">
-        ${
-          thumb
-            ? `<img src="${thumb}" alt="" width="480" height="360" loading="lazy" decoding="async" />`
-            : ''
-        }
+        ${thumb}
         <span class="portfolio-video-play" aria-hidden="true">
           <svg viewBox="0 0 24 24"><path d="m8 5 11 7-11 7V5Z" /></svg>
         </span>
@@ -141,14 +163,102 @@ export const renderPortfolioCatalog = () => `
     ${portfolioCategories
       .map(
         (category, categoryIndex) => `
-      <section class="portfolio-category" aria-labelledby="portfolio-${category.id}" data-aos="fade-up" data-aos-delay="${Math.min(categoryIndex * 80, 240)}">
+      <section
+        class="portfolio-category"
+        aria-labelledby="portfolio-${category.id}"
+        data-video-count="${category.videos.length}"
+        data-aos="fade-up"
+        data-aos-delay="${Math.min(categoryIndex * 80, 240)}"
+      >
         <h3 id="portfolio-${category.id}">${escapeHtml(category.title)}</h3>
-        <div class="portfolio-video-grid">
-          ${category.videos.map(renderVideoCard).join('')}
+        <div class="portfolio-video-grid" id="portfolio-grid-${category.id}">
+          ${category.videos
+            .map((video, videoIndex) => {
+              const globalIndex =
+                portfolioCategories
+                  .slice(0, categoryIndex)
+                  .reduce((sum, group) => sum + group.videos.length, 0) + videoIndex
+              return renderVideoCard(video, globalIndex, videoIndex)
+            })
+            .join('')}
         </div>
+        ${
+          category.videos.length > 2
+            ? `<button
+              type="button"
+              class="portfolio-see-more"
+              aria-expanded="false"
+              aria-controls="portfolio-grid-${category.id}"
+              data-hidden-count="${category.videos.length - 2}"
+            >
+              See more (${category.videos.length - 2})
+            </button>`
+            : ''
+        }
       </section>
     `
       )
       .join('')}
   </div>
 `
+
+const thumbnailFallbackQualities = ['sddefault', 'hqdefault']
+
+/** Step down YouTube poster quality when maxresdefault is missing for a video. */
+const MOBILE_PORTFOLIO_QUERY = '(max-width: 640px)'
+
+export const wirePortfolioSeeMore = () => {
+  const mobileQuery = window.matchMedia(MOBILE_PORTFOLIO_QUERY)
+
+  const syncSection = (section) => {
+    const button = section.querySelector('.portfolio-see-more')
+    const hiddenCount = Number(button?.dataset.hiddenCount) || 0
+
+    if (!button || hiddenCount <= 0) return
+
+    if (!mobileQuery.matches) {
+      section.classList.remove('is-expanded')
+      button.hidden = true
+      button.setAttribute('aria-expanded', 'false')
+      return
+    }
+
+    button.hidden = false
+    const expanded = section.classList.contains('is-expanded')
+    button.textContent = expanded ? 'See less' : `See more (${hiddenCount})`
+    button.setAttribute('aria-expanded', String(expanded))
+  }
+
+  document.querySelectorAll('.portfolio-category[data-video-count]').forEach((section) => {
+    const button = section.querySelector('.portfolio-see-more')
+    if (!button) return
+
+    button.addEventListener('click', () => {
+      section.classList.toggle('is-expanded')
+      syncSection(section)
+    })
+
+    syncSection(section)
+  })
+
+  mobileQuery.addEventListener('change', () => {
+    document.querySelectorAll('.portfolio-category[data-video-count]').forEach(syncSection)
+  })
+}
+
+export const wirePortfolioThumbnails = () => {
+  document.querySelectorAll('img[data-yt-thumb]').forEach((img) => {
+    const id = img.dataset.ytThumb
+    if (!id) return
+
+    let step = 0
+    img.addEventListener('error', () => {
+      if (step >= thumbnailFallbackQualities.length) return
+
+      img.removeAttribute('srcset')
+      img.removeAttribute('sizes')
+      img.src = `https://i.ytimg.com/vi/${id}/${thumbnailFallbackQualities[step]}.jpg`
+      step += 1
+    })
+  })
+}

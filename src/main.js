@@ -2,9 +2,14 @@ import './style.css'
 import heroImg from '../hero-img.jpg'
 import AOS from 'aos'
 import 'aos/dist/aos.css'
-import { renderPortfolioCatalog } from './portfolioVideos.js'
+import {
+  renderPortfolioCatalog,
+  wirePortfolioSeeMore,
+  wirePortfolioThumbnails,
+} from './portfolioVideos.js'
 
-document.querySelector('#app').innerHTML = `
+const app = document.querySelector('#app')
+app.innerHTML = `
   <main class="portfolio-shell">
     <section class="hero-panel" style="--hero-image: url('${heroImg}')">
       <nav class="site-nav" aria-label="Primary navigation">
@@ -277,6 +282,9 @@ document.querySelector('#app').innerHTML = `
     </footer>
   </main>
 `
+
+wirePortfolioThumbnails()
+wirePortfolioSeeMore()
 
 const siteNav = document.querySelector('.site-nav')
 const updateNavState = () => siteNav.classList.toggle('is-scrolled', window.scrollY > 40)
